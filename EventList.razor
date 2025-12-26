@@ -1,0 +1,98 @@
+@page "/events"
+@using EventEaseApp.Services
+@using System.Diagnostics
+@inject EventService EventService
+
+<PageTitle>Upcoming Events - EventEase</PageTitle>
+
+<div class="container mt-5">
+    <h3 class="mb-4">Upcoming Events</h3>
+
+    <div class="alert alert-info">
+        <strong>Performance Stats:</strong> Total Events: @TotalEvents | Page: @CurrentPage/@TotalPages | Displayed: @PaginatedEvents.Count
+        @if (RenderTime > 0)
+        {
+            <span> | Last Render: @RenderTime.ToString("F2")ms</span>
+        }
+    </div>
+
+    @if (IsLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading events...</span>
+            </div>
+            <p class="mt-2">Loading events...</p>
+        </div>
+    }
+    else
+    {
+        <div class="event-list">
+            @foreach (var evt in PaginatedEvents)
+            {
+                <EventCard EventName="@evt.Name" EventDate="@evt.Date" EventLocation="@evt.Location" NavigateUrl="@($"/event/{evt.Id}")" />
+            }
+        </div>
+
+        <nav aria-label="Event pagination">
+            <ul class="pagination mt-4">
+                <li class="page-item @(CurrentPage == 1 ? "disabled" : "")">
+                    <button class="page-link" @onclick="() => CurrentPage = Math.Max(1, CurrentPage - 1)">Previous</button>
+                </li>
+                @for (int i = 1; i <= TotalPages; i++)
+                {
+                    int pageNum = i;
+                    <li class="page-item @(CurrentPage == pageNum ? "active" : "")">
+                        <button class="page-link" @onclick="() => CurrentPage = pageNum">@pageNum</button>
+                    </li>
+                }
+                <li class="page-item @(CurrentPage == TotalPages ? "disabled" : "")">
+                    <button class="page-link" @onclick="() => CurrentPage = Math.Min(TotalPages, CurrentPage + 1)">Next</button>
+                </li>
+            </ul>
+        </nav>
+    }
+</div>
+
+@code {
+    private List<Event> AllEvents = new();
+    private int CurrentPage = 1;
+    private const int PageSize = 3;
+    private double RenderTime = 0;
+    private Stopwatch sw = new();
+    private bool IsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Load events from service
+            AllEvents = await EventService.GetEventsAsync();
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        RenderTime = sw.Elapsed.TotalMilliseconds;
+    }
+
+    private int TotalEvents => AllEvents.Count;
+    private int TotalPages => (int)Math.Ceiling((double)AllEvents.Count / PageSize);
+
+    private List<Event> PaginatedEvents
+    {
+        get
+        {
+            sw.Restart();
+            var result = AllEvents.Skip((CurrentPage - 1) * PageSize)
+                              .Take(PageSize)
+                              .ToList();
+            sw.Stop();
+            return result;
+        }
+    }
+}

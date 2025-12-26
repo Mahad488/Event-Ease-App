@@ -1,0 +1,63 @@
+@page "/event/{id:int}"
+@using EventEaseApp.Services
+@inject NavigationManager NavigationManager
+@inject EventService EventService
+
+<PageTitle>Event Details - EventEase</PageTitle>
+
+<div class="container mt-5">
+    @if (IsLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading event details...</span>
+            </div>
+            <p class="mt-2">Loading event details...</p>
+        </div>
+    }
+    else if (evt is null)
+    {
+        <div class="alert alert-warning">
+            <h4>Event not found</h4>
+            <p>The event with ID @id does not exist.</p>
+            <NavLink class="btn btn-primary" href="/events">Back to Events</NavLink>
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="card-body">
+                <h2 class="card-title">@evt.Name</h2>
+                <p class="card-text">
+                    <strong>Date:</strong> @evt.Date.ToLongDateString() <br />
+                    <strong>Location:</strong> @evt.Location
+                </p>
+                <div class="d-grid gap-2 d-sm-flex">
+                    <NavLink class="btn btn-primary" href="@($"/register/{evt.Id}")">Register for Event</NavLink>
+                    <NavLink class="btn btn-secondary" href="/events">Back to Events</NavLink>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+	[Parameter]
+	public int id { get; set; }
+
+	private Event? evt;
+	private bool IsLoading = true;
+
+	protected override async Task OnInitializedAsync()
+	{
+		try
+		{
+			evt = await EventService.GetEventByIdAsync(id);
+		}
+		finally
+		{
+			IsLoading = false;
+		}
+	}
+}
+}

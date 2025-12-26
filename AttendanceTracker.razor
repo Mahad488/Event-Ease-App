@@ -1,0 +1,291 @@
+@page "/attendance"
+@using EventEaseApp.Services
+@inject AttendanceService AttendanceService
+@inject EventService EventService
+@inject UserSessionService UserSessionService
+
+<PageTitle>Attendance Tracker - EventEase</PageTitle>
+
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-md-12">
+            <h2 class="mb-4">📊 Attendance Tracker</h2>
+        </div>
+    </div>
+
+    @if (CurrentSession is not null)
+    {
+        <div class="alert alert-info">
+            <strong>Current Session:</strong> Welcome, @CurrentSession.Name (@CurrentSession.Email) | 
+            <small>Logged in for @SessionDurationMinutes minutes</small>
+        </div>
+    }
+
+    <!-- Tabs for different views -->
+    <ul class="nav nav-tabs mb-4" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="my-attendance-tab" data-bs-toggle="tab" data-bs-target="#my-attendance" type="button" role="tab">
+                My Attendance
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="event-attendance-tab" data-bs-toggle="tab" data-bs-target="#event-attendance" type="button" role="tab">
+                Event Attendance
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="all-attendance-tab" data-bs-toggle="tab" data-bs-target="#all-attendance" type="button" role="tab">
+                All Records
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- My Attendance Tab -->
+        <div class="tab-pane fade show active" id="my-attendance" role="tabpanel">
+            @if (UserAttendance is null || UserAttendance.Count == 0)
+            {
+                <div class="alert alert-warning">No attendance records found for your account.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Event</th>
+                                <th>Date</th>
+                                <th>Status</th>
+                                <th>Registered</th>
+                                <th>Checked In</th>
+                                <th>Checked Out</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var record in UserAttendance ?? new())
+                            {
+                                var eventData = EventList?.FirstOrDefault(e => e.Id == record.EventId);
+                                <tr>
+                                    <td><strong>@eventData?.Name</strong></td>
+                                    <td>@eventData?.Date.ToShortDateString()</td>
+                                    <td>
+                                        @if (record.IsAttended)
+                                        {
+                                            <span class="badge bg-success">@record.Status</span>
+                                        }
+                                        else if (record.CheckedInAt.HasValue)
+                                        {
+                                            <span class="badge bg-info">@record.Status</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning">@record.Status</span>
+                                        }
+                                    </td>
+                                    <td>@record.RegisteredAt.ToString("MMM dd, yyyy HH:mm")</td>
+                                    <td>@(record.CheckedInAt?.ToString("MMM dd, yyyy HH:mm") ?? "-")</td>
+                                    <td>@(record.CheckedOutAt?.ToString("MMM dd, yyyy HH:mm") ?? "-")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <!-- Event Attendance Tab -->
+        <div class="tab-pane fade" id="event-attendance" role="tabpanel">
+            <div class="mb-3">
+                <label for="event-select" class="form-label">Select Event</label>
+                <select class="form-select" id="event-select" @onchange="OnEventSelected">
+                    <option value="">-- Choose an event --</option>
+                    @foreach (var evt in EventList ?? new())
+                    {
+                        <option value="@evt.Id">@evt.Name - @evt.Date.ToShortDateString()</option>
+                    }
+                </select>
+            </div>
+
+            @if (SelectedEventStats is not null)
+            {
+                <div class="row mb-4">
+                    <div class="col-md-3">
+                        <div class="card text-white bg-primary">
+                            <div class="card-body">
+                                <h5 class="card-title">Total Registered</h5>
+                                <p class="card-text display-4">@SelectedEventStats.TotalRegistered</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card text-white bg-success">
+                            <div class="card-body">
+                                <h5 class="card-title">Attended</h5>
+                                <p class="card-text display-4">@SelectedEventStats.TotalAttended</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card text-white bg-info">
+                            <div class="card-body">
+                                <h5 class="card-title">Checked In</h5>
+                                <p class="card-text display-4">@SelectedEventStats.TotalCheckedIn</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card text-white bg-danger">
+                            <div class="card-body">
+                                <h5 class="card-title">No-Show</h5>
+                                <p class="card-text display-4">@SelectedEventStats.NoShow</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-12">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Attendance Rate</h5>
+                                <div class="progress">
+                                    <div class="progress-bar bg-success" role="progressbar" style="width: @SelectedEventStats.AttendanceRate%">
+                                        @SelectedEventStats.AttendanceRate%
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @if (EventAttendance is not null && EventAttendance.Count > 0)
+                {
+                    <div class="mt-4">
+                        <h5>Attendees List</h5>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-striped">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Phone</th>
+                                        <th>Registered</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var record in EventAttendance)
+                                    {
+                                        <tr>
+                                            <td>@record.UserName</td>
+                                            <td>@record.UserEmail</td>
+                                            <td>@record.UserPhone</td>
+                                            <td>@record.RegisteredAt.ToString("MMM dd HH:mm")</td>
+                                            <td>
+                                                <span class="badge bg-@(record.IsAttended ? "success" : "warning")">@record.Status</span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        <!-- All Records Tab -->
+        <div class="tab-pane fade" id="all-attendance" role="tabpanel">
+            @if (AllAttendance is null || AllAttendance.Count == 0)
+            {
+                <div class="alert alert-warning">No attendance records found.</div>
+            }
+            else
+            {
+                <p class="text-muted">Total Records: @AllAttendance.Count</p>
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>User</th>
+                                <th>Event ID</th>
+                                <th>Status</th>
+                                <th>Registered</th>
+                                <th>Duration (min)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var record in AllAttendance.Take(50))
+                            {
+                                <tr>
+                                    <td>@record.UserName (@record.UserEmail)</td>
+                                    <td>@record.EventId</td>
+                                    <td>
+                                        <span class="badge bg-@(record.IsAttended ? "success" : record.CheckedInAt.HasValue ? "info" : "warning")">
+                                            @record.Status
+                                        </span>
+                                    </td>
+                                    <td>@record.RegisteredAt.ToString("MMM dd HH:mm")</td>
+                                    <td>@(record.DurationMinutes?.ToString() ?? "-")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (AllAttendance.Count > 50)
+                    {
+                        <p class="text-muted">Showing 50 of @AllAttendance.Count records</p>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<AttendanceRecord>? UserAttendance;
+    private List<AttendanceRecord>? EventAttendance;
+    private List<AttendanceRecord>? AllAttendance;
+    private List<Event>? EventList;
+    private AttendanceStats? SelectedEventStats;
+    private UserSession? CurrentSession;
+    private int SessionDurationMinutes = 0;
+    private int SelectedEventId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Load all data
+            EventList = await EventService.GetEventsAsync();
+            CurrentSession = await UserSessionService.GetCurrentSessionAsync();
+            AllAttendance = await AttendanceService.GetAllAttendanceAsync();
+
+            // Load current user's attendance if logged in
+            if (CurrentSession is not null)
+            {
+                UserAttendance = await AttendanceService.GetUserAttendanceAsync(CurrentSession.Email);
+                SessionDurationMinutes = await UserSessionService.GetSessionDurationAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading attendance data: {ex.Message}");
+        }
+    }
+
+    private async Task OnEventSelected(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var eventId) && eventId > 0)
+        {
+            SelectedEventId = eventId;
+            EventAttendance = await AttendanceService.GetEventAttendanceAsync(eventId);
+            SelectedEventStats = await AttendanceService.GetEventStatsAsync(eventId);
+        }
+        else
+        {
+            SelectedEventId = 0;
+            EventAttendance = null;
+            SelectedEventStats = null;
+        }
+    }
+}

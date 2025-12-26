@@ -1,0 +1,155 @@
+@page "/register"
+@page "/register/{eventId:int?}"
+@using EventEaseApp.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject EventService EventService
+@inject AttendanceService AttendanceService
+@inject UserSessionService UserSessionService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Event Registration - EventEase</PageTitle>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <h3 class="mb-4">Register for Event</h3>
+
+            @if (RegistrationSuccess)
+            {
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <strong>Success!</strong> You have been registered for the event.
+                    <button type="button" class="btn-close" @onclick="() => RegistrationSuccess = false"></button>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <strong>Error:</strong> @ErrorMessage
+                    <button type="button" class="btn-close" @onclick="() => ErrorMessage = string.Empty"></button>
+                </div>
+            }
+
+            <EditForm Model="Registration" OnValidSubmit="HandleValidSubmit">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label for="name" class="form-label">Full Name</label>
+                    <InputText id="name" class="form-control" @bind-Value="Registration.Name" placeholder="Your Full Name" />
+                    <ValidationMessage For="@(() => Registration.Name)" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email Address</label>
+                    <InputText id="email" class="form-control" @bind-Value="Registration.Email" placeholder="your.email@example.com" type="email" />
+                    <ValidationMessage For="@(() => Registration.Email)" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="phone" class="form-label">Phone Number</label>
+                    <InputText id="phone" class="form-control" @bind-Value="Registration.Phone" placeholder="(555) 123-4567" />
+                    <ValidationMessage For="@(() => Registration.Phone)" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="event" class="form-label">Select Event</label>
+                    <InputSelect id="event" class="form-select" @bind-Value="Registration.EventId">
+                        <option value="0">-- Choose an event --</option>
+                        @foreach (var evt in AvailableEvents)
+                        {
+                            <option value="@evt.Id">@evt.Name - @evt.Date.ToShortDateString() (@evt.Location)</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => Registration.EventId)" class="text-danger" />
+                </div>
+
+                <div class="d-grid gap-2 d-sm-flex">
+                    <button type="submit" class="btn btn-primary" disabled="@IsSubmitting">
+                        @if (IsSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                            <span>Registering...</span>
+                        }
+                        else
+                        {
+                            <span>Register for Event</span>
+                        }
+                    </button>
+                    <NavLink href="/events" class="btn btn-secondary">Back to Events</NavLink>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? eventId { get; set; }
+
+    private RegistrationModel Registration = new();
+    private List<Event> AvailableEvents = [];
+    private bool RegistrationSuccess = false;
+    private string ErrorMessage = string.Empty;
+    private bool IsSubmitting = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load available events from the service
+        AvailableEvents = await EventService.GetEventsAsync();
+
+        // Pre-select event if provided
+        if (eventId.HasValue && eventId.Value > 0)
+        {
+            Registration.EventId = eventId.Value;
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        try
+        {
+            IsSubmitting = true;
+            ErrorMessage = string.Empty;
+
+            // Validate that selected event exists
+            var selectedEvent = await EventService.GetEventByIdAsync(Registration.EventId);
+            if (selectedEvent is null)
+            {
+                ErrorMessage = "The selected event is no longer available.";
+                return;
+            }
+
+            // Create user session
+            await UserSessionService.LoginAsync(Registration.Name, Registration.Email, Registration.Phone);
+
+            // Simulate registration processing
+            await Task.Delay(800);
+
+            // Register in attendance tracking
+            await AttendanceService.RegisterForEventAsync(
+                Registration.EventId,
+                Registration.Name,
+                Registration.Email,
+                Registration.Phone);
+
+            // Show success message
+            RegistrationSuccess = true;
+
+            // Reset form
+            Registration = new RegistrationModel();
+
+            // Redirect after 2 seconds
+            await Task.Delay(2000);
+            NavigationManager.NavigateTo("/events");
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"An error occurred during registration: {ex.Message}";
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+}
+
